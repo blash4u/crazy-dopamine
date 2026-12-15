@@ -1006,17 +1006,14 @@ if (window.innerWidth >= 640 && window.innerHeight > 520 &&
   /* 좁은 세로 화면: 상단바를 접어 한 줄에 맞춘다 */
   @media (max-width:639px){
     /* 첫 줄은 제목·지수·BGM·소리, 둘째 줄은 미니게임 네 개를 나란히 둔다 */
-    .bar{
-      display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
-      grid-template-areas:"index index index index index arcade arcade arcade" "bgm bgm bgm bgm sound sound sound sound";
-      gap:5px;padding:8px 10px;align-items:center;
-    }
-    .bar-left{grid-area:index;flex-direction:column;align-items:flex-start;gap:0;line-height:1.25}
+    /* 버튼은 가로모드처럼 오른쪽에 원래 크기로 두고, 좁으면 둘째 줄로 넘긴다 */
+    .bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;align-items:center}
+    .bar-left{flex-direction:column;align-items:flex-start;gap:0;line-height:1.25}
     .game-title{font-size:17px}
-    #arcadeBtn{grid-area:arcade}
-    #bgmBtn{grid-area:bgm} #soundBtn{grid-area:sound}
+    #arcadeBtn{margin-left:auto}
+    #bgmBtn{margin-left:auto}
     .index-line{font-size:16px}
-    .hbtn{width:100%;min-height:32px;padding:4px 4px;font-size:12px}
+    .hbtn{width:auto;min-height:34px;padding:4px 9px;font-size:12.5px}
   }
   /* 한 화면 압축(넓은 화면)에서는 헤더를 한 줄로 유지한다 */
   html.one-screen body .bar{display:flex}
@@ -1065,18 +1062,13 @@ if (window.innerWidth >= 640 && window.innerHeight > 520 &&
     body{padding-bottom:calc(44px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
     main,.bar,.news-wrap{max-width:640px}
     /* 상단바도 핸드폰처럼 두 줄: 첫 줄 제목·지수·BGM·소리, 둘째 줄 미니게임 네 개 */
-    .bar{
-      display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
-      grid-template-areas:"index index index index index arcade arcade arcade" "bgm bgm bgm bgm sound sound sound sound";
-      gap:5px;padding:8px 10px;align-items:center;
-    }
-    .bar-left{grid-area:index;flex-direction:column;align-items:flex-start;gap:0;line-height:1.25}
+    /* 버튼은 가로모드처럼 제목·지수 오른쪽 한 줄에 원래 크기로 둔다 */
+    .bar{display:flex;gap:6px;padding:8px 10px;align-items:center}
+    .bar-left{flex-direction:column;align-items:flex-start;gap:0;line-height:1.25}
     .game-title{font-size:17px}
-    #arcadeBtn{grid-area:arcade}
-    #bgmBtn{grid-area:bgm} #soundBtn{grid-area:sound}
     .clock,.index-name,.chart-code{display:none}
     .index-line{font-size:16px}
-    .hbtn{width:100%;min-height:32px;padding:4px 4px;font-size:12px}
+    .hbtn{width:auto;min-height:34px;padding:4px 9px;font-size:12.5px}
     .balance-strip{gap:5px;padding:0 8px;font-size:12px}
     .balance-strip .strip-extra{display:none}
     .summary{grid-template-columns:1fr 1fr}
