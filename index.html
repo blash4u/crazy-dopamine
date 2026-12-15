@@ -1601,6 +1601,19 @@ function minutesSinceOpen(now){
   if (mins < 0) mins += 24 * 60;
   return Math.min(mins, 390);
 }
+
+// 같은 날 들어온 사람들은 같은 지수·차트를 보도록, 시장 난수는
+// 매일 오전 9시 기준 날짜를 씨앗으로 고정한다.
+var _mseed = 2166136261;
+(function(){ var k = openBasisKey(new Date());
+  for (var i=0;i<k.length;i++){ _mseed ^= k.charCodeAt(i); _mseed = Math.imul(_mseed, 16777619); }
+})();
+function mrand(){
+  _mseed |= 0; _mseed = _mseed + 0x6D2B79F5 | 0;
+  var t = Math.imul(_mseed ^ _mseed >>> 15, 1 | _mseed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
 var START_CASH = 10000000; // 모의투자 예수금 (츄르코인)
 var TICK_MS = 260; // 틱 간격
 var VI_MS = 10000; // VI 발동 시 10초간 거래 정지
@@ -1682,11 +1695,11 @@ function tickSize(price){
 }
 function gauss(){
   var u = 0, v = 0;
-  while (u === 0) u = Math.random();
-  while (v === 0) v = Math.random();
+  while (u === 0) u = mrand();
+  while (v === 0) v = mrand();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
-function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+function pick(arr){ return arr[Math.floor(mrand() * arr.length)]; }
 
 // ---------- candlestick patterns ----------
 // 실제 주식 차트에 나오는 캔들 패턴들. 종목마다 랜덤한 간격으로,
@@ -1802,7 +1815,7 @@ function startPattern(e){
   var pool = CANDLE_PATTERNS.filter(function(p){ return p.ctx.indexOf(ctx) !== -1; });
   var def = pick(pool);
   if (e.lastPattern && def.name === e.lastPattern.name && pool.length > 1) def = pick(pool);
-  e.pattern = { def: def, idx: 0, scale: 0.85 + Math.random() * 0.4, plan: null };
+  e.pattern = { def: def, idx: 0, scale: 0.85 + mrand() * 0.4, plan: null };
 }
 function lerp(a, b, t){ return a + (b - a) * t; }
 // 패턴 캔들 한 봉의 틱별 목표 가격 경로를 짠다. 양봉은 아래 꼬리를 먼저
@@ -1818,7 +1831,7 @@ function buildPatternPlan(e){
   }
   var o = e.price;
   var body = spec.body * p.scale;
-  if (spec.spin && Math.random() < 0.5) body = -body;
+  if (spec.spin && mrand() < 0.5) body = -body;
   var c = o * (1 + body);
   var hi = Math.max(o, c) * (1 + spec.upper * p.scale);
   var lo = Math.min(o, c) * (1 - spec.lower * p.scale);
@@ -1840,22 +1853,22 @@ function completePattern(e){
   e.lastPattern = { name: def.name, bias: def.bias, count: def.candles.length, endSeq: e.candleSeq };
   var last = e.candles[e.candles.length - 1];
   if (last) { last.patternName = def.name; last.patternBias = def.bias; }
-  e.nextPatternCandle = e.candleSeq + 14 + Math.floor(Math.random() * 23);
+  e.nextPatternCandle = e.candleSeq + 14 + Math.floor(mrand() * 23);
   e.pattern = null;
   // 패턴 신호는 살짝 우세할 뿐, 속임수(신호대로 가는 척하다 급반전)와
   // 패턴 실패가 자주 섞인다. 패턴만 보고 사면 자주 물린다.
   // 엘리어트 파동 순서는 깨지 않고, 신호 방향으로 잠시 가속하거나
   // 반대로 흔드는 힘으로만 작용한다.
-  var r = Math.random();
+  var r = mrand();
   e.volumeBoost = Math.max(e.volumeBoost || 1, 1.8); // 패턴 완성 자리 거래량 증가
   if (def.bias !== 0) {
-    if (r < 0.56) e.newsBoost = def.bias * (0.0003 + Math.random() * 0.00025) * TICK_SCALE;
+    if (r < 0.56) e.newsBoost = def.bias * (0.0003 + mrand() * 0.00025) * TICK_SCALE;
     else if (r >= 0.72) {
-      e.newsBoost = -def.bias * (0.00035 + Math.random() * 0.00025) * TICK_SCALE;
+      e.newsBoost = -def.bias * (0.00035 + mrand() * 0.00025) * TICK_SCALE;
       e.volSpike = Math.max(e.volSpike, 0.0012 * VOL_SCALE);
     }
   } else if (r >= 0.4) {
-    e.newsBoost = (Math.random() < 0.5 ? 1 : -1) * 0.00025 * TICK_SCALE;
+    e.newsBoost = (mrand() < 0.5 ? 1 : -1) * 0.00025 * TICK_SCALE;
   }
 }
 function patternTick(e, tickIdx){
@@ -1902,29 +1915,29 @@ function waveDurationCandles(idx, flat){
   var ranges = [[45, 65], flat ? [38, 55] : [26, 42], [65, 95],
     flat ? [40, 58] : [26, 42], [40, 62], [36, 54], [28, 46], [44, 68]];
   var r = ranges[idx];
-  return r[0] + Math.random() * (r[1] - r[0]);
+  return r[0] + mrand() * (r[1] - r[0]);
 }
 // 한 사이클(1~5, A~C)의 목표 수준을 피보나치 비율로 계획한다.
 // levels는 사이클 시작 가격 대비 로그 수준(사이클 방향 기준 양수)이다.
 function planWaveCycle(e, dir){
-  var m1 = 0.025 + Math.random() * 0.015; // 1파 크기 2.5~4%
-  var wave2Flat = Math.random() < 0.45;
-  var r2 = wave2Flat ? 0.34 + Math.random() * 0.12
-    : pick([0.382, 0.5, 0.618]) + (Math.random() - 0.5) * 0.07;
+  var m1 = 0.025 + mrand() * 0.015; // 1파 크기 2.5~4%
+  var wave2Flat = mrand() < 0.45;
+  var r2 = wave2Flat ? 0.34 + mrand() * 0.12
+    : pick([0.382, 0.5, 0.618]) + (mrand() - 0.5) * 0.07;
   var m2 = m1 * Math.min(0.6, Math.max(0.32, r2));
-  var m3 = m1 * (1.45 + Math.random() * 0.65);
+  var m3 = m1 * (1.45 + mrand() * 0.65);
   var wave4Flat = !wave2Flat; // 교대 원칙
-  var m4 = m3 * (wave4Flat ? 0.14 + Math.random() * 0.1
-    : 0.3 + Math.random() * 0.12);
+  var m4 = m3 * (wave4Flat ? 0.14 + mrand() * 0.1
+    : 0.3 + mrand() * 0.12);
   // 4파 끝이 1파 끝 영역과 겹치지 않게 제한한다.
   m4 = Math.min(m4, Math.max(0.004, m3 - m2 - 0.009));
-  var m5 = m1 * (0.62 + Math.random() * 0.48);
+  var m5 = m1 * (0.62 + mrand() * 0.48);
   m5 = Math.max(m5, m4 + 0.014); // 5파는 3파 끝을 넘어선다
   m5 = Math.min(m5, m3 * 0.92);  // 3파가 가장 짧지 않게
   var impulse = m1 - m2 + m3 - m4 + m5;
-  var mA = impulse * (0.34 + Math.random() * 0.18);
-  var mB = mA * (0.38 + Math.random() * 0.3);
-  var mC = mA * (0.95 + Math.random() * 0.55);
+  var mA = impulse * (0.34 + mrand() * 0.18);
+  var mB = mA * (0.38 + mrand() * 0.3);
+  var mC = mA * (0.95 + mrand() * 0.55);
   // A·B·C 전체 되돌림이 충격파동의 38~72% 안에 들게 맞춘다.
   var corr = mA - mB + mC;
   if (corr < impulse * 0.38) mC += impulse * 0.38 - corr;
@@ -1954,7 +1967,7 @@ function startWave(e, idx){
     durationTicks: spec.durationTicks, extended: 0,
     startPrice: e.price, startLog: Math.log(e.price),
     targetLog: e.waveCycleStartLog + e.waveDirCycle * spec.level,
-    phase: Math.random() * Math.PI * 2
+    phase: mrand() * Math.PI * 2
   };
   e.wave.targetPrice = Math.exp(e.wave.targetLog);
   e.trendDir = e.waveDirCycle;
@@ -1965,8 +1978,8 @@ function startWave(e, idx){
   e.volTarget = WAVE_VOL_TARGET[idx] * VOL_SCALE;
   e.trapAt = 0; e.shakeUntil = 0;
   // 충격파동 중간 가짜 돌파: 목표를 뚫는 척하다 반대쪽으로 흔든다.
-  if (e.legPhase === "trend" && Math.random() < 0.2) {
-    e.trapAt = e.tick + Math.round(spec.durationTicks * (0.35 + Math.random() * 0.35));
+  if (e.legPhase === "trend" && mrand() < 0.2) {
+    e.trapAt = e.tick + Math.round(spec.durationTicks * (0.35 + mrand() * 0.35));
     e.trapDir = -dir;
   }
 }
@@ -1982,7 +1995,7 @@ function completeWave(e){
   if (next > 7) {
     // 조정 뒤에는 같은 방향 충격파동이 이어지는 경우가 많고,
     // 가끔 방향이 뒤집혀 새 추세가 시작된다.
-    var dir = Math.random() < 0.58 ? e.waveDirCycle : -e.waveDirCycle;
+    var dir = mrand() < 0.58 ? e.waveDirCycle : -e.waveDirCycle;
     planWaveCycle(e, dir);
     next = 0;
   }
@@ -2031,8 +2044,8 @@ function stepPrice(e){
   if (candleStart) {
     e.candleSeq += 1;
     // 이번 봉 힘겨루기: 어느 쪽이 먼저 미는지와 세기를 정한다
-    e.contestDir = Math.random() < 0.5 ? 1 : -1;
-    e.contestAmp = 0.0005 + Math.random() * 0.0005;
+    e.contestDir = mrand() < 0.5 ? 1 : -1;
+    e.contestAmp = 0.0005 + mrand() * 0.0005;
     if (!e.pattern && e.candleSeq >= e.nextPatternCandle) startPattern(e);
     if (e.pattern) buildPatternPlan(e);
     if (e.candleSeq - (e.techUpdatedSeq || 0) >= 15) updateTechnicalForce(e);
@@ -2048,19 +2061,19 @@ function stepPrice(e){
     e.volSpike = 0.00135 * VOL_SCALE;
     e.shockDrift = e.trapDir * 0.0007 * TICK_SCALE;
     e.drift = e.trapDir * 0.0005 * TICK_SCALE;
-    e.shakeUntil = e.tick + durTicks(10 + Math.random() * 12);
+    e.shakeUntil = e.tick + durTicks(10 + mrand() * 12);
     e.shakeDir = e.trapDir;
-    e.shakeStrength = (0.0006 + Math.random() * 0.0004) * TICK_SCALE;
+    e.shakeStrength = (0.0006 + mrand() * 0.0004) * TICK_SCALE;
     e.volumeBoost = Math.max(e.volumeBoost || 1, 2.2);
   }
   if (e.shakeUntil && e.tick >= e.shakeUntil) e.shakeUntil = 0;
   maybeCompleteWave(e);
   // 예고 없는 수급 쇼크: 지금 방향과 반대로 급하게 밀리는 경우가 많다
   if (e.tick >= e.nextShockTick) {
-    e.nextShockTick = e.tick + durTicks(450 + Math.random() * 751);
-    var shockDir = (e.legDir !== 0 && Math.random() < 0.6)
-      ? -e.legDir : (Math.random() < 0.5 ? 1 : -1);
-    e.shockDrift = shockDir * (0.00055 + Math.random() * 0.00055) * TICK_SCALE;
+    e.nextShockTick = e.tick + durTicks(450 + mrand() * 751);
+    var shockDir = (e.legDir !== 0 && mrand() < 0.6)
+      ? -e.legDir : (mrand() < 0.5 ? 1 : -1);
+    e.shockDrift = shockDir * (0.00055 + mrand() * 0.00055) * TICK_SCALE;
     e.volSpike = 0.00125 * VOL_SCALE;
   }
   // 파동 경로에서 벗어난 만큼 되돌리는 힘이 걸린다. 경로보다 뒤처지면
@@ -2069,10 +2082,10 @@ function stepPrice(e){
     (waveDesiredLog(e) - Math.log(e.price)) * 0.058)) * (e.techDamping || 1);
   if (e.legPhase === "trend") {
     // 파동 중간 흔들기: 반대 방향으로 세게 밀어 손절을 유도한다.
-    if (!e.shakeUntil && Math.random() < 0.01 * TICK_SCALE) {
-      e.shakeUntil = e.tick + durTicks(6 + Math.random() * 8);
+    if (!e.shakeUntil && mrand() < 0.01 * TICK_SCALE) {
+      e.shakeUntil = e.tick + durTicks(6 + mrand() * 8);
       e.shakeDir = -e.legDir;
-      e.shakeStrength = (0.0006 + Math.random() * 0.00045) * TICK_SCALE;
+      e.shakeStrength = (0.0006 + mrand() * 0.00045) * TICK_SCALE;
     }
   }
   if (e.shakeUntil) target = target * 0.15 + e.shakeDir * e.shakeStrength;
@@ -2140,38 +2153,38 @@ function tickVolume(e, change){
   var waveMult = WAVE_VOL_MULT[idx] * WAVE_VOL_SHAPE[idx](waveProgress(e));
   var moveMult = (0.55 + Math.min(2.4, Math.abs(change) / 0.0011)) / 1.45;
   var randomMult = Math.exp(gauss() * 0.42 - 0.088); // 로그정규 분포
-  var burst = 1, r = Math.random();
-  if (r < 0.002) burst = 12 + Math.random() * 18;       // 초대형 대량체결
-  else if (r < 0.014) burst = 3.5 + Math.random() * 6.5; // 대량체결
+  var burst = 1, r = mrand();
+  if (r < 0.002) burst = 12 + mrand() * 18;       // 초대형 대량체결
+  else if (r < 0.014) burst = 3.5 + mrand() * 6.5; // 대량체결
   var boost = e.volumeBoost || 1;
   e.volumeBoost = 1 + (boost - 1) * 0.9;
   var shares = base * waveMult * moveMult * randomMult * burst * boost;
   return Math.max(1, Math.round(shares));
 }
 function newEngine(ticker, index){
-  var price = ticker.base * (0.97 + Math.random() * 0.06);
+  var price = ticker.base * (0.97 + mrand() * 0.06);
   var e = {
     ticker: ticker, candles: [], price: price, prevClose: price, open: price,
     high: price, low: price, volume: 0, tick: 0, candleTick: 0,
     drift: 0, vol: 0.0009 * VOL_SCALE, volTarget: 0.0007 * VOL_SCALE, legPhase: "trend",
     trendDir: 1, legDir: 1, legStartPrice: price, legUntil: 0,
     newsBoost: 0, anchor: price, contestDir: 1, contestAmp: 0,
-    nextNewsTick: durTicks(200 + index * 90 + Math.random() * 300),
+    nextNewsTick: durTicks(200 + index * 90 + mrand() * 300),
     history: [], viMsLeft: 0, viCooldownUntil: 0,
     buyVol: ticker.vol1m / 12, sellVol: ticker.vol1m / 12,
     limitWarnedUp: false, limitWarnedDown: false, lastDir: 0,
     pattern: null, lastPattern: null, candleSeq: 0, pendingOpen: 0,
-    nextPatternCandle: 5 + Math.floor(Math.random() * 10),
+    nextPatternCandle: 5 + Math.floor(mrand() * 10),
     trapAt: 0, trapDir: 0, shakeUntil: 0, shakeDir: 0, shakeStrength: 0,
     shockDrift: 0, volSpike: 0, volumeBoost: 1,
     techForce: 0, techDamping: 1, techUpdatedSeq: 0,
     wave: null, wavePlan: null, waveDirCycle: 1,
     waveCycleStartPrice: price, waveCycleStartLog: Math.log(price),
     wavePivots: [],
-    nextShockTick: durTicks(350 + Math.random() * 600)
+    nextShockTick: durTicks(350 + mrand() * 600)
   };
   // 과거 차트부터 엘리어트 파동 순서대로 만들어 둔다.
-  planWaveCycle(e, Math.random() < 0.5 ? 1 : -1);
+  planWaveCycle(e, mrand() < 0.5 ? 1 : -1);
   startWave(e, 0);
   for (var i = 0; i < PREROLL_CANDLES * TICKS_PER_CANDLE; i++) {
     e.tick += 1;
@@ -2210,13 +2223,13 @@ function newEngine(ticker, index){
       Math.log(e.price / refCandle.o) * 0.5)) *
       Math.sqrt(Math.min(1, sessionMins / 120));
     e.open = e.price * Math.exp(-dayRet);
-    e.prevClose = e.open * Math.exp(-(Math.random() - 0.5) * 0.012);
+    e.prevClose = e.open * Math.exp(-(mrand() - 0.5) * 0.012);
     var rangeScale = Math.sqrt(sessionMins / 390);
     e.high = Math.max(e.open, e.price) *
-      (1 + (0.002 + Math.random() * 0.012) * rangeScale);
+      (1 + (0.002 + mrand() * 0.012) * rangeScale);
     e.low = Math.min(e.open, e.price) *
-      (1 - (0.002 + Math.random() * 0.012) * rangeScale);
-    e.volume = Math.round(ticker.vol1m * sessionMins * (0.85 + Math.random() * 0.3));
+      (1 - (0.002 + mrand() * 0.012) * rangeScale);
+    e.volume = Math.round(ticker.vol1m * sessionMins * (0.85 + mrand() * 0.3));
   }
   // 진행 중인 파동의 남은 시간을 그대로 이어 간다.
   var prerollTicks = PREROLL_CANDLES * TICKS_PER_CANDLE;
@@ -2226,7 +2239,7 @@ function newEngine(ticker, index){
     e.legUntil = e.wave.endTick;
   }
   e.trapAt = 0; e.shakeUntil = 0; e.shockDrift = 0; e.volSpike = 0; e.volumeBoost = 1;
-  e.nextShockTick = durTicks(300 + Math.random() * 600);
+  e.nextShockTick = durTicks(300 + mrand() * 600);
   return e;
 }
 function advance(e){
@@ -2242,16 +2255,16 @@ function advance(e){
     e.nextNewsTick = e.tick + durTicks(40); // 패턴 형성 중에는 속보를 미뤄 모양을 지킨다
   }
   if (e.tick >= e.nextNewsTick) {
-    e.nextNewsTick = e.tick + durTicks(600 + Math.random() * 601);
-    var good = Math.random() < 0.5;
+    e.nextNewsTick = e.tick + durTicks(600 + mrand() * 601);
+    var good = mrand() < 0.5;
     var headline = good ? pick(GOOD_NEWS) : pick(BAD_NEWS);
     news = { text: "[속보] " + e.ticker.name + ", " + headline, tone: good ? "good" : "bad" };
     // 호재에도 재료 소멸·차익 매물로 빠지고, 악재에도 저가 매수가 붙는 경우가 있다
     var dir = good ? 1 : -1;
-    if (Math.random() < 0.32) dir = -dir;
-    e.price *= 1 + dir * (0.002 + Math.random() * 0.0045);
+    if (mrand() < 0.32) dir = -dir;
+    e.price *= 1 + dir * (0.002 + mrand() * 0.0045);
     e.drift += dir * 0.00045 * TICK_SCALE;
-    e.newsBoost = dir * (0.00025 + Math.random() * 0.0002) * TICK_SCALE;
+    e.newsBoost = dir * (0.00025 + mrand() * 0.0002) * TICK_SCALE;
     e.volumeBoost = Math.max(e.volumeBoost || 1, 2.8); // 속보 자리 거래량 급증
     // 속보 방향이 파동과 같으면 파동이 앞당겨지고, 반대면 흔들기만 한다.
     if (e.wave && dir === e.wave.dir) {
@@ -2259,9 +2272,9 @@ function advance(e){
         e.wave.endTick - durTicks(25));
       e.legUntil = e.wave.endTick;
     } else if (e.wave) {
-      e.shakeUntil = e.tick + durTicks(8 + Math.random() * 10);
+      e.shakeUntil = e.tick + durTicks(8 + mrand() * 10);
       e.shakeDir = dir;
-      e.shakeStrength = (0.00055 + Math.random() * 0.0004) * TICK_SCALE;
+      e.shakeStrength = (0.00055 + mrand() * 0.0004) * TICK_SCALE;
     }
   }
   var prev = e.price;
@@ -2808,7 +2821,7 @@ function playTakeoffSound(){
     var len = Math.floor(ac.sampleRate * 0.9);
     var buf = ac.createBuffer(1, len, ac.sampleRate);
     var data = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    for (var i = 0; i < len; i++) data[i] = (mrand() * 2 - 1) * (1 - i / len);
     var noise = ac.createBufferSource(); noise.buffer = buf;
     var bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.1;
     bp.frequency.setValueAtTime(380, t0);
@@ -2857,7 +2870,7 @@ function playSkyWhooshSound(){
     var len = Math.floor(ac.sampleRate * 0.75);
     var buf = ac.createBuffer(1, len, ac.sampleRate);
     var data = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    for (var i = 0; i < len; i++) data[i] = mrand() * 2 - 1;
     var noise = ac.createBufferSource(); noise.buffer = buf;
     var bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.4;
     bp.frequency.setValueAtTime(500, t0);
@@ -2886,7 +2899,7 @@ function playCardShuffleSound(){
     var len = Math.floor(ac.sampleRate * 0.85);
     var buf = ac.createBuffer(1, len, ac.sampleRate);
     var data = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    for (var i = 0; i < len; i++) data[i] = mrand() * 2 - 1;
     var noise = ac.createBufferSource(); noise.buffer = buf;
     var bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 0.8;
     bp.frequency.setValueAtTime(2400, t0);
@@ -2931,7 +2944,7 @@ function playMineBombSound(){
     var data = buf.getChannelData(0);
     for (var i = 0; i < len; i++) {
       var decay = Math.pow(1 - i / len, 1.6);
-      data[i] = (Math.random() * 2 - 1) * decay;
+      data[i] = (mrand() * 2 - 1) * decay;
     }
     // 폭발 본체: 낮은 노이즈가 빠르게 잦아든다
     var noise = ac.createBufferSource(); noise.buffer = buf;
@@ -3208,7 +3221,7 @@ function renderBgmLoop(track, level){
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, Math.ceil(sr * 0.05), sr);
       var d = noiseBuf.getChannelData(0);
-      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      for (var i = 0; i < d.length; i++) d[i] = mrand() * 2 - 1;
     }
     var src = ctx.createBufferSource(); src.buffer = noiseBuf;
     var f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 6500;
@@ -7413,6 +7426,48 @@ setInterval(function(){
   // 레이아웃을 강제로 다시 계산하게 돼 오래 켜 둘수록 부담이 쌓인다.
   if (!hidden) render();
 }, TICK_MS);
+</script>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script>
+(function(){
+  try {
+    firebase.initializeApp({
+      apiKey: "AIzaSyBGYDmO5oJ1qPtZpAhSnFCMS684566vfx8",
+      authDomain: "crazy-dopamine.firebaseapp.com",
+      databaseURL: "https://crazy-dopamine-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "crazy-dopamine",
+      storageBucket: "crazy-dopamine.firebasestorage.app",
+      messagingSenderId: "250194487195",
+      appId: "1:250194487195:web:6851e54e6c35a03b45e33e"
+    });
+    var ref = null, lastSaved = "";
+    firebase.auth().signInAnonymously().then(function(cred){
+      ref = firebase.database().ref("users/" + cred.user.uid + "/state");
+      return ref.once("value");
+    }).then(function(snap){
+      var v = snap.val();
+      if (v && typeof v.cash === "number") {
+        cash = v.cash;
+        holdings = v.holdings || {};
+        if (typeof render === "function") render();
+      }
+      lastSaved = JSON.stringify({ cash: cash, holdings: holdings });
+    }).catch(function(){});
+    function save(){
+      if (!ref) return;
+      var cur = JSON.stringify({ cash: cash, holdings: holdings });
+      if (cur === lastSaved) return;
+      lastSaved = cur;
+      ref.set({ cash: cash, holdings: holdings, updatedAt: Date.now() }).catch(function(){});
+    }
+    setInterval(save, 2000);
+    document.addEventListener("visibilitychange", function(){ if (document.hidden) save(); });
+    window.addEventListener("pagehide", save);
+  } catch (e) {}
+})();
 </script>
 </body>
 </html>
