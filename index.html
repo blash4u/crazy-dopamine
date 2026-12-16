@@ -7503,27 +7503,79 @@ setInterval(function(){
       messagingSenderId: "250194487195",
       appId: "1:250194487195:web:6851e54e6c35a03b45e33e"
     });
-    var ref = null, lastSaved = "";
+    var ref = null, lastSaved = "", loaded = false;
+    var LOCAL_KEY = "crazyDopamineStateBackupV1";
+    var initialSnapshot = JSON.stringify({ cash: cash, holdings: holdings });
+
+    function validState(v){
+      return !!(v && typeof v.cash === "number" && isFinite(v.cash) &&
+        v.holdings && typeof v.holdings === "object" && !Array.isArray(v.holdings));
+    }
+    function readLocalBackup(){
+      try {
+        var v = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
+        return validState(v) ? v : null;
+      } catch (e) { return null; }
+    }
+    function applyState(v){
+      cash = v.cash;
+      holdings = v.holdings || {};
+      if (typeof render === "function") render();
+    }
+    function snapshot(){
+      return JSON.stringify({ cash: cash, holdings: holdings });
+    }
+    function save(force){
+      // 불러오기가 끝나기 전에는 절대 저장하지 않는다.
+      // 처음 금액(START_CASH)이 저장된 금액을 덮어쓰는 것을 막기 위해서다.
+      if (!loaded) return;
+      var cur = snapshot();
+      if (!force && cur === lastSaved) return;
+      var payload = { cash: cash, holdings: holdings, updatedAt: Date.now() };
+      // 기기 백업을 먼저 동기적으로 남긴다. 새로고침·종료 직전에도 남는다.
+      try { localStorage.setItem(LOCAL_KEY, JSON.stringify(payload)); } catch (e) {}
+      lastSaved = cur;
+      if (ref) {
+        ref.set(payload).catch(function(){
+          // Firebase 저장이 실패하면 다음 점검 때 다시 시도한다.
+          // 기기 백업은 이미 남아 있어 새로고침 복원은 가능하다.
+          if (lastSaved === cur) lastSaved = "";
+        });
+      }
+    }
+    function finishLoad(remote){
+      var local = readLocalBackup();
+      var remoteOk = validState(remote);
+      var remoteAt = remoteOk && typeof remote.updatedAt === "number" ? remote.updatedAt : 0;
+      var localAt = local && typeof local.updatedAt === "number" ? local.updatedAt : 0;
+      // 불러오는 사이 사용자가 이미 매매·배팅했다면 그 변경을 지우지 않는다.
+      var changedWhileLoading = snapshot() !== initialSnapshot;
+      if (!changedWhileLoading) {
+        // Firebase와 기기 백업 중 가장 최근(updatedAt) 것으로 복원한다.
+        if (local && localAt > remoteAt) applyState(local);
+        else if (remoteOk) applyState(remote);
+      }
+      loaded = true;
+      lastSaved = snapshot();
+      // 기기 백업이 더 최신이었거나 불러오는 사이 변경이 있었다면 Firebase에도 맞춘다.
+      if (changedWhileLoading || (local && localAt > remoteAt)) save(true);
+    }
     firebase.auth().signInAnonymously().then(function(cred){
       ref = firebase.database().ref("users/" + cred.user.uid + "/state");
       return ref.once("value");
     }).then(function(snap){
-      var v = snap.val();
-      if (v && typeof v.cash === "number") {
-        cash = v.cash;
-        holdings = v.holdings || {};
-        if (typeof render === "function") render();
-      }
-      lastSaved = JSON.stringify({ cash: cash, holdings: holdings });
-    }).catch(function(){});
-    function save(){
-      if (!ref) return;
-      var cur = JSON.stringify({ cash: cash, holdings: holdings });
-      if (cur === lastSaved) return;
-      lastSaved = cur;
-      ref.set({ cash: cash, holdings: holdings, updatedAt: Date.now() }).catch(function(){});
-    }
-    setInterval(save, 2000);
+      finishLoad(snap.val());
+    }).catch(function(){
+      // Firebase를 못 불러와도 기기 백업으로 복원하고, 이후 변경은 기기에 남긴다.
+      finishLoad(null);
+    });
+    // 금액·보유 종목이 바뀌는 조작 직후 바로 저장한다(버튼 핸들러 뒤에 실행).
+    function saveSoon(){ setTimeout(save, 0); }
+    document.addEventListener("click", saveSoon);
+    document.addEventListener("pointerup", saveSoon);
+    document.addEventListener("keyup", saveSoon);
+    // 조작 이벤트를 놓친 변경도 짧은 간격으로 확인해 저장한다.
+    setInterval(save, 500);
     document.addEventListener("visibilitychange", function(){ if (document.hidden) save(); });
     window.addEventListener("pagehide", save);
   } catch (e) {}
